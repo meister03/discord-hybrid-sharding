@@ -43,6 +43,8 @@ export function shardIdForGuildId(guildId: string, totalShards = 1) {
 
 export async function fetchRecommendedShards(token: string, guildsPerShard = 1000) {
     if (!token) throw new Error('DISCORD_TOKEN_MISSING');
+    if (!Number.isFinite(guildsPerShard) || guildsPerShard <= 0)
+        throw new RangeError('CLIENT_INVALID_OPTION | Guilds per shard must be a positive number.');
 
     const options = {
         method: 'GET',
@@ -62,8 +64,18 @@ export async function fetchRecommendedShards(token: string, guildsPerShard = 100
                 });
                 res.on('end', () => {
                     if (res.statusCode === 200) {
-                        const responseData = JSON.parse(data);
-                        resolve(responseData.shards * (1000 / guildsPerShard));
+                        let responseData: { shards: number };
+                        try {
+                            responseData = JSON.parse(data);
+                        } catch {
+                            reject(new Error('Failed to fetch data. Invalid response from Discord.'));
+                            return;
+                        }
+                        if (!Number.isFinite(responseData?.shards) || responseData.shards < 1) {
+                            reject(new Error('Failed to fetch data. Invalid response from Discord.'));
+                            return;
+                        }
+                        resolve(Math.ceil(responseData.shards * (1000 / guildsPerShard)));
                     } else if (res.statusCode === 401) {
                         reject(new Error('DISCORD_TOKEN_INVALID'));
                     } else {
